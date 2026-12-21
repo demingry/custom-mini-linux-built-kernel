@@ -93,45 +93,89 @@ jobs:
           # is closed, so QEMU's stdio chardev hits EOF and QEMU exits
           # instantly with no output at all (run 50813094680). Log the
           # serial console to a file instead.
-          # Runs up to 50824392619 exited QEMU in <1s (exit 0, empty
-          # serial log): consistent with an early triple-fault/reset
-          # under -no-reboot, or a silent poweroff. So: -smp 1 (rule
-          # out AP bring-up), -no-shutdown (keep the VM paused on
-          # shutdown/reset instead of exiting), QEMU debug log with
-          # cpu_reset/guest_errors, stderr captured, and poll the boot
-          # log for BOOT_TEST_OK instead of relying on QEMU exiting.
+          # Runs up to 50829879305 triple-faulted before any serial
+          # output (QEMU debug log: CPU Reset, CPU Reset, Triple fault)
+          # with -cpu qemu64 on the pc machine under TCG. Try richer
+          # CPU/machine/accel combinations: -cpu max (TCG), KVM+host
+          # if /dev/kvm is usable, and q35. First variant whose serial
+          # log contains BOOT_TEST_OK wins and becomes dist/boot-log.txt.
           qemu-system-x86_64 --version
           ls -lh dist/bzImage dist/initramfs.cpio.gz
-          grep -E '^CONFIG_(EARLY_PRINTK|CMDLINE|CMDLINE_OVERRIDE|SERIAL_8250_CONSOLE|RELOCATABLE|RANDOMIZE_BASE|BUG|DMI|PNP|VT_CONSOLE|POSIX_TIMERS)=' \
+          ls -l /dev/kvm 2>/dev/null || echo "no /dev/kvm"
+          ls /boot 2>/dev/null || true
+          grep -E '^CONFIG_(EARLY_PRINTK|CMDLINE|CMDLINE_OVERRIDE|SERIAL_8250_CONSOLE|RELOCATABLE|BUG|DMI|PNP|VT_CONSOLE|POSIX_TIMERS)=' \
             "dist/config-${KERNEL_VERSION}-custom-mini-x86_64" || true
-          rm -f dist/boot-log.txt qemu-debug.log qemu-stderr.txt
-          qemu-system-x86_64 \
-            -m 256M -smp 1 -cpu qemu64 -machine pc \
-            -kernel dist/bzImage \
-            -initrd dist/initramfs.cpio.gz \
-            -append "console=ttyS0,115200 earlycon=uart,io,0x3f8 earlyprintk=serial,ttyS0,115200 loglevel=8 panic=-1" \
-            -display none -serial file:dist/boot-log.txt \
-            -monitor none -no-reboot -no-shutdown \
-            -d guest_errors,cpu_reset -D qemu-debug.log \
-            </dev/null >qemu-stdout.txt 2>qemu-stderr.txt &
-          qemu_pid=$!
+          python3 - <<'EOF'
+          import struct
+          d=open('dist/bzImage','rb').read(4096)
+          print('bzImage magic HdrS:', d[0x202:0x206])
+          print('setup_sects', d[0x1f1], 'boot_flag', hex(struct.unpack_from('<H',d,0x1fe)[0]))
+          print('protocol', hex(struct.unpack_from('<H',d,0x206)[0]),
+                'loadflags', hex(d[0x211]),
+                'code32_start', hex(struct.unpack_from('<I',d,0x214)[0]),
+                'initrd_addr_max', hex(struct.unpack_from('<I',d,0x22c)[0]),
+                'kernel_alignment', hex(struct.unpack_from('<I',d,0x230)[0]),
+                'relocatable', d[0x234], 'min_alignment', d[0x235],
+                'xloadflags', hex(struct.unpack_from('<H',d,0x236)[0]),
+                'init_size', struct.unpack_from('<I',d,0x260)[0])
+          EOF
+          try_boot() {
+            name="$1"; shift
+            log="boot-log-${name}.txt"
+            rm -f "$log" "qemu-debug-${name}.log" "qemu-stderr-${name}.txt"
+            echo "=== try_boot ${name}: qemu-system-x86_64 $* ==="
+            qemu-system-x86_64 \
+              -m 256M -smp 1 "$@" \
+              -kernel dist/bzImage \
+              -initrd dist/initramfs.cpio.gz \
+              -append "console=ttyS0,115200 earlycon=uart,io,0x3f8 earlyprintk=serial,ttyS0,115200 loglevel=8 panic=-1" \
+              -display none -serial "file:${log}" \
+              -monitor none -no-reboot -no-shutdown \
+              -d guest_errors,cpu_reset -D "qemu-debug-${name}.log" \
+              </dev/null >"qemu-stdout-${name}.txt" 2>"qemu-stderr-${name}.txt" &
+            pid=$!
+            ok=0
+            for i in $(seq 1 45); do
+              if grep -q "BOOT_TEST_OK" "$log" 2>/dev/null; then
+                ok=1; echo "${name}: BOOT_TEST_OK after ${i}s"; break
+              fi
+              kill -0 "$pid" 2>/dev/null || { echo "${name}: QEMU exited after ${i}s"; break; }
+              sleep 1
+            done
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null
+            echo "--- ${name} qemu stderr ---"; cat "qemu-stderr-${name}.txt" || true
+            echo "--- ${name} debug tail ---"; tail -n 5 "qemu-debug-${name}.log" || true
+            echo "--- ${name} boot log ---"; cat "$log" || true
+            echo "--- end ${name} ---"
+            [ "$ok" -eq 1 ]
+          }
           boot_ok=0
-          for i in $(seq 1 60); do
-            if grep -q "BOOT_TEST_OK" dist/boot-log.txt 2>/dev/null; then
-              boot_ok=1; echo "BOOT_TEST_OK seen after ${i}s"; break
-            fi
-            if ! kill -0 "$qemu_pid" 2>/dev/null; then
-              echo "QEMU exited early after ${i}s"; break
-            fi
-            sleep 1
-          done
-          kill "$qemu_pid" 2>/dev/null || true
-          wait "$qemu_pid" 2>/dev/null; qemu_rc=$?
-          echo "qemu_exit=${qemu_rc} boot_ok=${boot_ok}"
-          echo "----- qemu stderr -----"
-          cat qemu-stderr.txt || true
-          echo "----- qemu debug log (tail) -----"
-          tail -n 60 qemu-debug.log || true
+          if try_boot max-pc -cpu max -machine pc; then boot_ok=1; cp boot-log-max-pc.txt dist/boot-log.txt; fi
+          if [ "$boot_ok" -eq 0 ] && [ -w /dev/kvm ]; then
+            if try_boot kvm-host -cpu host -machine pc,accel=kvm; then boot_ok=1; cp boot-log-kvm-host.txt dist/boot-log.txt; fi
+          fi
+          if [ "$boot_ok" -eq 0 ]; then
+            if try_boot max-q35 -cpu max -machine q35; then boot_ok=1; cp boot-log-max-q35.txt dist/boot-log.txt; fi
+          fi
+          if [ "$boot_ok" -eq 0 ]; then
+            # Control: boot the runner's own kernel, if present, with the
+            # same flags/initramfs to tell QEMU problems from kernel ones.
+            for v in /boot/vmlinuz-*; do
+              [ -f "$v" ] || continue
+              echo "=== control boot: $v ==="
+              timeout 25 qemu-system-x86_64 -m 512M -smp 1 -cpu max -machine pc \
+                -kernel "$v" -initrd dist/initramfs.cpio.gz \
+                -append "console=ttyS0,115200 loglevel=8 panic=-1" \
+                -display none -serial file:boot-log-control.txt \
+                -monitor none -no-reboot </dev/null 2>qemu-stderr-control.txt || true
+              cat qemu-stderr-control.txt || true
+              head -n 40 boot-log-control.txt || true
+              break
+            done
+            cp boot-log-max-pc.txt dist/boot-log.txt 2>/dev/null || true
+          fi
+          echo "boot_ok=${boot_ok}"
           echo "----- dist/boot-log.txt -----"
           cat dist/boot-log.txt || true
           echo "----- end boot log -----"
