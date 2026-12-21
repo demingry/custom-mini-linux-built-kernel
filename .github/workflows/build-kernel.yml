@@ -93,22 +93,49 @@ jobs:
           # is closed, so QEMU's stdio chardev hits EOF and QEMU exits
           # instantly with no output at all (run 50813094680). Log the
           # serial console to a file instead.
+          # Runs up to 50824392619 exited QEMU in <1s (exit 0, empty
+          # serial log): consistent with an early triple-fault/reset
+          # under -no-reboot, or a silent poweroff. So: -smp 1 (rule
+          # out AP bring-up), -no-shutdown (keep the VM paused on
+          # shutdown/reset instead of exiting), QEMU debug log with
+          # cpu_reset/guest_errors, stderr captured, and poll the boot
+          # log for BOOT_TEST_OK instead of relying on QEMU exiting.
           qemu-system-x86_64 --version
           ls -lh dist/bzImage dist/initramfs.cpio.gz
-          set +e
-          timeout 90 qemu-system-x86_64 \
-            -m 256M -smp 2 \
+          grep -E '^CONFIG_(EARLY_PRINTK|CMDLINE|CMDLINE_OVERRIDE|SERIAL_8250_CONSOLE|RELOCATABLE|RANDOMIZE_BASE|BUG|DMI|PNP|VT_CONSOLE|POSIX_TIMERS)=' \
+            "dist/config-${KERNEL_VERSION}-custom-mini-x86_64" || true
+          rm -f dist/boot-log.txt qemu-debug.log qemu-stderr.txt
+          qemu-system-x86_64 \
+            -m 256M -smp 1 -cpu qemu64 -machine pc \
             -kernel dist/bzImage \
             -initrd dist/initramfs.cpio.gz \
-            -append "console=ttyS0 earlyprintk=serial loglevel=8 panic=-1" \
+            -append "console=ttyS0,115200 earlycon=uart,io,0x3f8 earlyprintk=serial,ttyS0,115200 loglevel=8 panic=-1" \
             -display none -serial file:dist/boot-log.txt \
-            -monitor none -no-reboot </dev/null
-          qemu_rc=$?
-          set -e
-          echo "qemu_exit=${qemu_rc} (124 = timeout, ok if checks below pass)"
+            -monitor none -no-reboot -no-shutdown \
+            -d guest_errors,cpu_reset -D qemu-debug.log \
+            </dev/null >qemu-stdout.txt 2>qemu-stderr.txt &
+          qemu_pid=$!
+          boot_ok=0
+          for i in $(seq 1 60); do
+            if grep -q "BOOT_TEST_OK" dist/boot-log.txt 2>/dev/null; then
+              boot_ok=1; echo "BOOT_TEST_OK seen after ${i}s"; break
+            fi
+            if ! kill -0 "$qemu_pid" 2>/dev/null; then
+              echo "QEMU exited early after ${i}s"; break
+            fi
+            sleep 1
+          done
+          kill "$qemu_pid" 2>/dev/null || true
+          wait "$qemu_pid" 2>/dev/null; qemu_rc=$?
+          echo "qemu_exit=${qemu_rc} boot_ok=${boot_ok}"
+          echo "----- qemu stderr -----"
+          cat qemu-stderr.txt || true
+          echo "----- qemu debug log (tail) -----"
+          tail -n 60 qemu-debug.log || true
           echo "----- dist/boot-log.txt -----"
-          cat dist/boot-log.txt
+          cat dist/boot-log.txt || true
           echo "----- end boot log -----"
+          set -e
           grep -q "Linux version ${KERNEL_VERSION}-custom-mini" dist/boot-log.txt
           grep -q "BOOT_TEST_OK" dist/boot-log.txt
           echo "boot_test=passed" >> dist/BUILD-INFO.txt
