@@ -8,6 +8,10 @@ src="${1:?usage: configure.sh <kernel-source-dir>}"
 cd "$src"
 
 make tinyconfig
+# QEMU/KVM guest essentials (paravirt, virtio, balloon, etc.) that
+# tinyconfig leaves off; runs 50815689353/50819732980 exited QEMU in
+# under a second with a completely empty serial log.
+make kvm_guest.config
 
 cfg() { scripts/config "$@"; }
 
@@ -20,6 +24,17 @@ cfg --enable PRINTK
 cfg --enable TTY
 cfg --enable SERIAL_8250
 cfg --enable SERIAL_8250_CONSOLE
+# Legacy COM1 at 0x3f8 is an ISA/PNP device: without ISA_BUS and the
+# extended 8250 options the ttyS0 console may never probe, so all
+# output goes to the (invisible) VGA console and init powers off
+# with an empty serial log.
+cfg --enable ISA_BUS
+cfg --enable SERIAL_8250_EXTENDED
+cfg --enable SERIAL_8250_MANY_PORTS
+cfg --enable SERIAL_8250_SHARE_IRQ
+cfg --enable SERIAL_8250_DETECT_IRQ
+cfg --enable VIRTIO_CONSOLE
+cfg --enable MAGIC_SYSRQ
 cfg --enable MULTIUSER
 cfg --enable BINFMT_ELF
 cfg --enable BINFMT_SCRIPT
@@ -69,6 +84,11 @@ cfg --enable OVERLAY_FS
 # Platform: PCI / ACPI / SMP / virtio (QEMU)
 cfg --enable PCI
 cfg --enable ACPI
+cfg --enable HPET
+cfg --enable MTRR
+cfg --enable HYPERVISOR_GUEST
+cfg --enable PARAVIRT
+cfg --enable KVM_GUEST
 cfg --enable SMP
 cfg --enable BLOCK
 cfg --enable VIRTIO_MENU
@@ -98,7 +118,8 @@ cfg --enable SECCOMP
 cfg --enable KERNEL_XZ
 cfg --disable MODULES
 cfg --disable DEBUG_INFO
-cfg --disable DEBUG_KERNEL
+# Keep DEBUG_KERNEL/EARLY_PRINTK: boot failures must be visible.
+cfg --enable DEBUG_KERNEL
 
 make olddefconfig
 
@@ -106,7 +127,8 @@ make olddefconfig
 missing=0
 for opt in PRINTK TTY SERIAL_8250_CONSOLE BLK_DEV_INITRD DEVTMPFS \
            TMPFS PROC_FS SYSFS BINFMT_ELF EXT4_FS VIRTIO_BLK \
-           EARLY_PRINTK RELOCATABLE FUTEX PM; do
+           EARLY_PRINTK RELOCATABLE FUTEX PM CMDLINE_BOOL ISA_BUS \
+           HPET HYPERVISOR_GUEST SERIAL_8250 VIRTIO_CONSOLE; do
   if ! grep -q "^CONFIG_${opt}=y" .config; then
     echo "ERROR: CONFIG_${opt} is not enabled" >&2
     missing=1
@@ -114,5 +136,10 @@ for opt in PRINTK TTY SERIAL_8250_CONSOLE BLK_DEV_INITRD DEVTMPFS \
 done
 [ "$missing" -eq 0 ]
 
+# The built-in cmdline is load-bearing for the serial boot test;
+# fail if it (or its console=ttyS0) was silently dropped.
+grep -q '^CONFIG_CMDLINE=.*console=ttyS0' .config || {
+  echo "ERROR: built-in CONFIG_CMDLINE lacks console=ttyS0" >&2; exit 1; }
+
 echo "Enabled options: $(grep -c '=y' .config)"
-grep -E '^CONFIG_(LOCALVERSION|SERIAL_8250_CONSOLE|VIRTIO_BLK|EXT4_FS)=' .config
+grep -E '^CONFIG_(LOCALVERSION|SERIAL_8250_CONSOLE|VIRTIO_BLK|EXT4_FS|CMDLINE_BOOL|CMDLINE|EARLY_PRINTK|ISA_BUS|HPET|HYPERVISOR_GUEST)=' .config
