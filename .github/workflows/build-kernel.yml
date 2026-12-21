@@ -7,7 +7,6 @@ on:
     paths:
       - ".github/workflows/build-kernel.yml"
       - "build/**"
-      - "README.md"
 
 # Least privilege: write is needed only so the finished kernel can be
 # committed back into dist/ in this repository.
@@ -37,7 +36,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential bc bison flex libssl-dev libelf-dev \
-            cpio xz-utils zstd file
+            cpio xz-utils zstd file busybox-static qemu-system-x86
 
       - name: Download and verify the kernel source
         run: |
@@ -77,10 +76,34 @@ jobs:
             echo "source=https://cdn.kernel.org/pub/linux/kernel/v${KERNEL_VERSION%%.*}.x/linux-${KERNEL_VERSION}.tar.xz"
             echo "bzimage_bytes=$(stat -c%s dist/bzImage)"
           } > dist/BUILD-INFO.txt
-          (cd dist && sha256sum bzImage "config-${KERNEL_VERSION}-custom-mini-x86_64" BUILD-INFO.txt > SHA256SUMS)
+          cat dist/BUILD-INFO.txt
+          file dist/bzImage
+
+      - name: Build a tiny BusyBox initramfs
+        run: |
+          set -euo pipefail
+          file /bin/busybox
+          python3 build/make-initramfs.py dist/initramfs.cpio.gz --busybox /bin/busybox
+          ls -lh dist/initramfs.cpio.gz
+
+      - name: Boot-test the kernel in QEMU
+        run: |
+          set -euo pipefail
+          timeout 90 qemu-system-x86_64 \
+            -m 256M -smp 2 \
+            -kernel dist/bzImage \
+            -initrd dist/initramfs.cpio.gz \
+            -append "console=ttyS0 panic=-1" \
+            -display none -serial stdio -monitor none -no-reboot \
+            2>&1 | tee dist/boot-log.txt
+          grep -q "Linux version ${KERNEL_VERSION}-custom-mini" dist/boot-log.txt
+          grep -q "BOOT_TEST_OK" dist/boot-log.txt
+          echo "boot_test=passed" >> dist/BUILD-INFO.txt
+          echo "initramfs_bytes=$(stat -c%s dist/initramfs.cpio.gz)" >> dist/BUILD-INFO.txt
+          (cd dist && sha256sum bzImage initramfs.cpio.gz boot-log.txt \
+            "config-${KERNEL_VERSION}-custom-mini-x86_64" BUILD-INFO.txt > SHA256SUMS)
           cat dist/BUILD-INFO.txt
           cat dist/SHA256SUMS
-          file dist/bzImage
 
       - name: Upload kernel as a workflow artifact
         uses: actions/upload-artifact@v4
