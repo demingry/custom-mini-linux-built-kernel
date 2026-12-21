@@ -1,0 +1,104 @@
+name: Build custom mini Linux kernel
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-kernel.yml"
+      - "build/**"
+      - "README.md"
+
+# Least privilege: write is needed only so the finished kernel can be
+# committed back into dist/ in this repository.
+permissions:
+  contents: write
+
+# Never run two kernel builds (and two dist/ commits) at the same time.
+concurrency:
+  group: build-kernel
+  cancel-in-progress: false
+
+env:
+  KERNEL_VERSION: "7.3.10"
+  ARCH: x86_64
+
+jobs:
+  build:
+    name: Compile Linux ${{ env.KERNEL_VERSION }} (tinyconfig, x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev \
+            cpio xz-utils zstd file
+
+      - name: Download and verify the kernel source
+        run: |
+          set -euo pipefail
+          major="v${KERNEL_VERSION%%.*}.x"
+          base="https://cdn.kernel.org/pub/linux/kernel/${major}"
+          tarball="linux-${KERNEL_VERSION}.tar.xz"
+          curl -fLO "${base}/${tarball}"
+          curl -fLO "${base}/sha256sums.asc"
+          grep " ${tarball}\$" sha256sums.asc | sha256sum -c -
+          tar -xf "${tarball}"
+
+      - name: Configure a mini kernel
+        run: bash build/configure.sh "linux-${KERNEL_VERSION}"
+
+      - name: Compile bzImage
+        working-directory: linux-${{ env.KERNEL_VERSION }}
+        run: |
+          set -euo pipefail
+          make -j"$(nproc)" bzImage
+          ls -lh arch/x86/boot/bzImage
+          file arch/x86/boot/bzImage
+
+      - name: Package the output
+        run: |
+          set -euo pipefail
+          src="linux-${KERNEL_VERSION}"
+          mkdir -p dist
+          cp "${src}/arch/x86/boot/bzImage" dist/bzImage
+          cp "${src}/.config" "dist/config-${KERNEL_VERSION}-custom-mini-x86_64"
+          {
+            echo "kernel_version=${KERNEL_VERSION}"
+            echo "arch=${ARCH}"
+            echo "config=tinyconfig + build/configure.sh"
+            echo "localversion=-custom-mini"
+            echo "built_by=GitHub Actions run ${GITHUB_RUN_ID}"
+            echo "source=https://cdn.kernel.org/pub/linux/kernel/v${KERNEL_VERSION%%.*}.x/linux-${KERNEL_VERSION}.tar.xz"
+            echo "bzimage_bytes=$(stat -c%s dist/bzImage)"
+          } > dist/BUILD-INFO.txt
+          (cd dist && sha256sum bzImage "config-${KERNEL_VERSION}-custom-mini-x86_64" BUILD-INFO.txt > SHA256SUMS)
+          cat dist/BUILD-INFO.txt
+          cat dist/SHA256SUMS
+          file dist/bzImage
+
+      - name: Upload kernel as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: custom-mini-linux-${{ env.KERNEL_VERSION }}-x86_64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Commit the built kernel back to this repository
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/
+          if git diff --cached --quiet; then
+            echo "dist/ unchanged; nothing to commit."
+            exit 0
+          fi
+          git commit -m "Add built Linux ${KERNEL_VERSION} custom-mini bzImage [skip ci]"
+          git push origin HEAD:main
