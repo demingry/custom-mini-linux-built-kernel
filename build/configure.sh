@@ -48,7 +48,12 @@ cfg --enable KALLSYMS
 # Built-in cmdline so the serial console is up even if the bootloader
 # cmdline is mishandled; QEMU -append is still honoured after it.
 cfg --enable CMDLINE_BOOL
-cfg --set-str CMDLINE "console=ttyS0,115200 earlycon=uart,io,0x3f8 earlyprintk=serial,ttyS0,115200 loglevel=8"
+cfg --set-str CMDLINE "console=ttyS0,115200 earlycon=uart,io,0x3f8 earlyprintk=serial,ttyS0,115200 loglevel=8 panic=-1"
+# Guarantee the built-in cmdline is the one used (QEMU -append ignored).
+cfg --enable CMDLINE_OVERRIDE
+# KASLR off: deterministic load address for the QEMU -kernel boot test.
+cfg --disable RANDOMIZE_BASE
+cfg --disable X86_5LEVEL
 # Relocatable bzImage: QEMU -kernel loads at a fixed address and a
 # non-relocatable kernel must match PHYSICAL_START exactly.
 cfg --enable RELOCATABLE
@@ -63,6 +68,36 @@ cfg --enable HW_RANDOM
 # Power management so poweroff actually powers the VM off via ACPI.
 cfg --enable PM
 cfg --enable ACPI_SLEEP
+
+
+# Run 50824392619 still exited QEMU instantly (exit 0, empty serial
+# log) even with earlyprintk + kvm_guest + ISA/8250 options, so turn
+# back on the remaining platform/console basics tinyconfig drops:
+# BUG/DMI/PNP for platform probing, VT+VGA console, RTC, ACPI button
+# for poweroff, and the POSIX timer/fd syscalls BusyBox expects.
+cfg --enable BUG
+cfg --enable DMI
+cfg --enable PNP
+cfg --enable PNPACPI
+cfg --enable SERIAL_8250_PNP
+cfg --enable VT
+cfg --enable VT_CONSOLE
+cfg --enable VGA_CONSOLE
+cfg --enable FRAMEBUFFER_CONSOLE
+cfg --enable FB
+cfg --enable RTC_CLASS
+cfg --enable RTC_DRV_CMOS
+cfg --enable ACPI_BUTTON
+cfg --enable ACPI_PROCESSOR
+cfg --enable X86_PM_TIMER
+cfg --enable POSIX_TIMERS
+cfg --enable FHANDLE
+cfg --enable SIGNALFD
+cfg --enable TIMERFD
+cfg --enable EVENTFD
+cfg --enable X86_MCE
+cfg --enable EFI
+cfg --enable EFI_STUB
 
 # Initramfs + filesystems
 cfg --enable BLK_DEV_INITRD
@@ -115,7 +150,7 @@ cfg --enable NAMESPACES
 cfg --enable SECCOMP
 
 # Compression + no modules: one self-contained bzImage
-cfg --enable KERNEL_XZ
+cfg --enable KERNEL_GZIP
 cfg --disable MODULES
 cfg --disable DEBUG_INFO
 # Keep DEBUG_KERNEL/EARLY_PRINTK: boot failures must be visible.
@@ -128,7 +163,8 @@ missing=0
 for opt in PRINTK TTY SERIAL_8250_CONSOLE BLK_DEV_INITRD DEVTMPFS \
            TMPFS PROC_FS SYSFS BINFMT_ELF EXT4_FS VIRTIO_BLK \
            EARLY_PRINTK RELOCATABLE FUTEX PM CMDLINE_BOOL ISA_BUS \
-           HPET HYPERVISOR_GUEST SERIAL_8250 VIRTIO_CONSOLE; do
+           HPET HYPERVISOR_GUEST SERIAL_8250 VIRTIO_CONSOLE BUG DMI PNP \
+           VT_CONSOLE POSIX_TIMERS CMDLINE_OVERRIDE; do
   if ! grep -q "^CONFIG_${opt}=y" .config; then
     echo "ERROR: CONFIG_${opt} is not enabled" >&2
     missing=1
