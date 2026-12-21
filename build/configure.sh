@@ -33,6 +33,7 @@ cfg --enable RD_XZ
 cfg --enable RD_ZSTD
 cfg --enable DEVTMPFS
 cfg --enable DEVTMPFS_MOUNT
+cfg --enable SHMEM
 cfg --enable TMPFS
 cfg --enable PROC_FS
 cfg --enable SYSFS
@@ -47,6 +48,8 @@ cfg --enable PCI
 cfg --enable ACPI
 cfg --enable SMP
 cfg --enable BLOCK
+cfg --enable VIRTIO_MENU
+cfg --enable NETDEVICES
 cfg --enable VIRTIO
 cfg --enable VIRTIO_PCI
 cfg --enable VIRTIO_BLK
