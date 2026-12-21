@@ -1,0 +1,7 @@
+kernel_version=7.3.10
+arch=x86_64
+config=tinyconfig + build/configure.sh
+localversion=-custom-mini
+built_by=GitHub Actions run 50809726020
+source=https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.10.tar.xz
+bzimage_bytes=2606080
