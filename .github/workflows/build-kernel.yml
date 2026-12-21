@@ -25,7 +25,7 @@ env:
 
 jobs:
   build:
-    name: Compile Linux ${{ env.KERNEL_VERSION }} (tinyconfig, x86_64)
+    name: Compile Linux kernel (tinyconfig, x86_64)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
