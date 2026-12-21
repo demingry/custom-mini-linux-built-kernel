@@ -25,6 +25,29 @@ cfg --enable BINFMT_ELF
 cfg --enable BINFMT_SCRIPT
 cfg --enable IKCONFIG
 cfg --enable IKCONFIG_PROC
+# Early serial output: run 50815689353 exited QEMU instantly with an
+# empty serial log, so make the kernel talk from the very first lines.
+cfg --enable EARLY_PRINTK
+cfg --enable X86_VERBOSE_BOOTUP
+cfg --enable KALLSYMS
+# Built-in cmdline so the serial console is up even if the bootloader
+# cmdline is mishandled; QEMU -append is still honoured after it.
+cfg --enable CMDLINE_BOOL
+cfg --set-str CMDLINE "console=ttyS0,115200 earlycon=uart,io,0x3f8 earlyprintk=serial,ttyS0,115200 loglevel=8"
+# Relocatable bzImage: QEMU -kernel loads at a fixed address and a
+# non-relocatable kernel must match PHYSICAL_START exactly.
+cfg --enable RELOCATABLE
+# Userspace basics glibc/BusyBox expect (all were off in tinyconfig).
+cfg --enable FUTEX
+cfg --enable EPOLL
+cfg --enable INOTIFY_USER
+cfg --enable AIO
+cfg --enable POSIX_MQUEUE
+cfg --enable SYSVIPC
+cfg --enable HW_RANDOM
+# Power management so poweroff actually powers the VM off via ACPI.
+cfg --enable PM
+cfg --enable ACPI_SLEEP
 
 # Initramfs + filesystems
 cfg --enable BLK_DEV_INITRD
@@ -82,7 +105,8 @@ make olddefconfig
 # Fail loudly if a core option was silently dropped by dependencies.
 missing=0
 for opt in PRINTK TTY SERIAL_8250_CONSOLE BLK_DEV_INITRD DEVTMPFS \
-           TMPFS PROC_FS SYSFS BINFMT_ELF EXT4_FS VIRTIO_BLK; do
+           TMPFS PROC_FS SYSFS BINFMT_ELF EXT4_FS VIRTIO_BLK \
+           EARLY_PRINTK RELOCATABLE FUTEX PM; do
   if ! grep -q "^CONFIG_${opt}=y" .config; then
     echo "ERROR: CONFIG_${opt} is not enabled" >&2
     missing=1
