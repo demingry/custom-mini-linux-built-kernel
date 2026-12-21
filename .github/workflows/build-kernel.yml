@@ -88,14 +88,27 @@ jobs:
 
       - name: Boot-test the kernel in QEMU
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          # NOTE: do not use "-serial stdio" here. In GitHub Actions stdin
+          # is closed, so QEMU's stdio chardev hits EOF and QEMU exits
+          # instantly with no output at all (run 50813094680). Log the
+          # serial console to a file instead.
+          qemu-system-x86_64 --version
+          ls -lh dist/bzImage dist/initramfs.cpio.gz
+          set +e
           timeout 90 qemu-system-x86_64 \
             -m 256M -smp 2 \
             -kernel dist/bzImage \
             -initrd dist/initramfs.cpio.gz \
-            -append "console=ttyS0 panic=-1" \
-            -display none -serial stdio -monitor none -no-reboot \
-            2>&1 | tee dist/boot-log.txt
+            -append "console=ttyS0 earlyprintk=serial loglevel=8 panic=-1" \
+            -display none -serial file:dist/boot-log.txt \
+            -monitor none -no-reboot </dev/null
+          qemu_rc=$?
+          set -e
+          echo "qemu_exit=${qemu_rc} (124 = timeout, ok if checks below pass)"
+          echo "----- dist/boot-log.txt -----"
+          cat dist/boot-log.txt
+          echo "----- end boot log -----"
           grep -q "Linux version ${KERNEL_VERSION}-custom-mini" dist/boot-log.txt
           grep -q "BOOT_TEST_OK" dist/boot-log.txt
           echo "boot_test=passed" >> dist/BUILD-INFO.txt
@@ -124,4 +137,7 @@ jobs:
             exit 0
           fi
           git commit -m "Add built Linux ${KERNEL_VERSION} custom-mini bzImage [skip ci]"
+          # main may have moved while we were building (e.g. a README push);
+          # rebase onto it instead of failing with a non-fast-forward push.
+          git pull --rebase origin main
           git push origin HEAD:main
