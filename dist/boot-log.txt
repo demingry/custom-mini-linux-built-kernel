@@ -1,7 +1,7 @@
 No EFI environment detected.
 early console in extract_kernel
 input_data: 0x00000000019252c4
-input_len: 0x00000000003034d0
+input_len: 0x0000000000303528
 output: 0x0000000001000000
 output_len: 0x0000000000bfb870
 kernel_total_size: 0x0000000000a70000
@@ -10,7 +10,7 @@ trampoline_32bit: 0x000000000009d000
 
 Decompressing Linux... Parsing ELF... done.
 Booting the kernel (entry_offset: 0x00000000008ff9e0).
-Linux version 7.3.10-custom-mini (runner@runnervmee2he) (gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubuntu) 2.46) #1 SMP PREEMPT Mon Dec 21 15:30:18 UTC 2026
+Linux version 7.3.10-custom-mini (runner@runnervmee2he) (gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubuntu) 2.46) #1 SMP PREEMPT Tue Dec 22 04:37:38 UTC 2026
 Command line: console=ttyS0,115200 earlycon=uart,io,0x3f8 earlyprintk=serial,ttyS0,115200 loglevel=8 panic=-1
 BIOS-provided physical RAM map:
 BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff]  System RAM
@@ -26,7 +26,7 @@ BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff]  device reserved
 earlycon: uart0 I/O:0x3f8 (options '')
 printk: legacy bootconsole [uart0] enabled
 printk: legacy bootconsole [earlyser0] enabled
-Linux version 7.3.10-custom-mini (runner@runnervmee2he) (gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubuntu) 2.46) #1 SMP PREEMPT Mon Dec 21 15:30:18 UTC 2026
+Linux version 7.3.10-custom-mini (runner@runnervmee2he) (gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubuntu) 2.46) #1 SMP PREEMPT Tue Dec 22 04:37:38 UTC 2026
 Command line: console=ttyS0,115200 earlycon=uart,io,0x3f8 earlyprintk=serial,ttyS0,115200 loglevel=8 panic=-1
 BIOS-provided physical RAM map:
 BIOS-e820: [mem 0x0000000000000000-0x000000000009fbff]  System RAM
@@ -54,8 +54,8 @@ DMI: Memory slots populated: 1/1
 DMI: Memory slots populated: 1/1
 tsc: Fast TSC calibration using PIT
 tsc: Fast TSC calibration using PIT
-tsc: Detected 2596.117 MHz processor
-tsc: Detected 2596.117 MHz processor
+tsc: Detected 2596.081 MHz processor
+tsc: Detected 2596.081 MHz processor
 e820: update [mem 0x00000000-0x00000fff] System RAM ==> device reserved
 e820: update [mem 0x00000000-0x00000fff] System RAM ==> device reserved
 e820: remove [mem 0x000a0000-0x000fffff] System RAM
@@ -221,8 +221,8 @@ clocksource: hpet: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1911260
 APIC: Switch to symmetric I/O mode setup
 x2apic: IRQ remapping doesn't support X2APIC mode
 ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
-clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x256be814f12, max_idle_ns: 440795336072 ns
-Calibrating delay loop (skipped), value calculated using timer frequency.. 5192.23 BogoMIPS (lpj=10384468)
+clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x256bc63c469, max_idle_ns: 440795307072 ns
+Calibrating delay loop (skipped), value calculated using timer frequency.. 5192.16 BogoMIPS (lpj=10384324)
 Last level iTLB entries: 4KB 0, 2MB 0, 4MB 0
 Last level dTLB entries: 4KB 0, 2MB 0, 4MB 0, 1GB 0
 mitigations: Enabled attack vectors: SMT mitigations: off
@@ -249,7 +249,7 @@ rcu: Hierarchical SRCU implementation.
 rcu: 	Max phase no-delay instances is 1000.
 smp: Bringing up secondary CPUs ...
 smp: Brought up 1 node, 1 CPU
-smpboot: Total of 1 processors activated (5192.23 BogoMIPS)
+smpboot: Total of 1 processors activated (5192.16 BogoMIPS)
 Memory: 242452K/261624K available (5044K kernel code, 898K rwdata, 1856K rodata, 1048K init, 308K bss, 18004K reserved, 0K cma-reserved)
 devtmpfs: initialized
 posixtimers hash table entries: 512 (order: 1, 8192 bytes, linear)
@@ -353,12 +353,12 @@ Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
 00:04: ttyS0 I/O:0x3f8 (irq = 4, base_baud = 115200) is a 16550A
 i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
 serio: i8042 KBD port at 0x60,0x64 irq 1
-serio: i8042 AUX port at 0x60,0x64 irq 12
-rtc_cmos PNP0B00:00: RTC can wake from S4
-input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input1
 Freeing initrd memory: 1116K
+serio: i8042 AUX port at 0x60,0x64 irq 12
+input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input1
+rtc_cmos PNP0B00:00: RTC can wake from S4
 rtc_cmos PNP0B00:00: registered as rtc0
-rtc_cmos PNP0B00:00: setting system clock to 2026-12-21T15:30:26 UTC (1797867026)
+rtc_cmos PNP0B00:00: setting system clock to 2026-12-22T04:37:44 UTC (1797914264)
 rtc_cmos PNP0B00:00: alarms up to one day, y3k, 242 bytes nvram, hpet irqs
 NET: Registered PF_INET6 protocol family
 Segment Routing with IPv6
@@ -367,7 +367,7 @@ sit: IPv6, IPv4 and MPLS over IPv4 tunneling driver
 NET: Registered PF_PACKET protocol family
 9pnet: Installing 9P2000 support
 IPI shorthand broadcast: enabled
-sched_clock: Marking stable (777479334, 22111892)->(804964003, -5372777)
+sched_clock: Marking stable (618197068, 10967846)->(633768935, -4604021)
 Freeing unused kernel image (initmem) memory: 1048K
 Write protecting the kernel read-only data: 8192k
 Freeing unused kernel image (text/rodata gap) memory: 1096K
@@ -382,13 +382,12 @@ Run /init as init process
 ===============================================
   custom-mini-linux: initramfs is running
 ===============================================
-Linux custom-mini 7.3.10-custom-mini #1 SMP PREEMPT Mon Dec 21 15:30:18 UTC 2026 x86_64 GNU/Linux
+Linux custom-mini 7.3.10-custom-mini #1 SMP PREEMPT Tue Dec 22 04:37:38 UTC 2026 x86_64 GNU/Linux
 cmdline: console=ttyS0,115200 earlycon=uart,io,0x3f8 earlyprintk=serial,ttyS0,115200 loglevel=8 panic=-1
 memory:
 MemTotal:         247072 kB
-MemFree:          234548 kB
+MemFree:          234540 kB
 filesystems:
-input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input3
 nodev	sysfs
 nodev	tmpfs
 nodev	proc
@@ -408,5 +407,6 @@ nodev	9p
 nodev	efivarfs
 nodev	mqueue
 BOOT_TEST_OK
+input: ImExPS/2 Generic Explorer Mouse as /devices/platform/i8042/serio1/input/input3
 ACPI: PM: Preparing to enter system sleep state S5
 reboot: Power down
